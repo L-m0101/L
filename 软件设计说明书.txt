@@ -1,0 +1,358 @@
+校内回收站软件设计说明书
+1. 引言
+1.1 编写目的
+本文档详细描述了"校内回收站"系统的软件设计，为开发团队提供清晰的设计指导，确保系统开发符合需求规格说明书的要求。本文档将作为系统开发、测试和维护的依据。
+1.2 文档范围
+本文档涵盖系统架构设计、核心设计思想、数据结构设计和核心模块详细设计。
+1.3 目标读者
+项目开发团队
+项目测试团队
+项目管理人员
+系统维护人员
+2. 系统架构
+2.1 系统架构图
+1 graph TD
+2     A[微信小程序] --> B[API Gateway]
+3     B --> C[用户管理服务]
+4     B --> D[物品管理服务]
+5     B --> E[交易管理服务]
+6     B --> F[信用评价服务]
+7     B --> G[环保积分服务]
+8     C --> H[数据库]
+9     D --> H
+10     E --> H
+11     F --> H
+12     G --> H
+13     H --> I[Redis缓存]
+14     H --> J[文件存储]
+15     I --> K[会话管理]
+16     J --> L[图片存储]
+2.2 架构说明
+1.前端层：基于微信小程序，提供用户交互界面，使用WXML、WXSS和JavaScript实现。
+2.API网关层：统一处理所有API请求，进行路由、认证和限流。
+3.微服务层：将系统拆分为5个独立的微服务，每个服务负责一个核心功能，实现高内聚低耦合。
+4.数据层：使用MongoDB作为主数据库存储业务数据，Redis用于缓存和会话管理，文件存储用于图片等静态资源。
+3. 核心设计思想
+3.1 设计原则
+1.简洁性原则：避免过度设计，保持系统简单易用，符合校园用户使用习惯。
+¢例如：交易流程简化为3个步骤（申请→确认→完成），避免复杂操作。
+2.可扩展性原则：采用微服务架构，便于未来功能扩展。
+¢例如：新增"校园二手市场"功能时，只需增加新的微服务，不影响现有系统。
+3.安全性原则：重点保障用户数据安全和交易安全。
+¢例如：所有敏感信息加密存储，交易必须在安全交易点完成。
+4.用户体验原则：界面简洁直观，操作步骤不超过3步。
+¢例如：物品发布只需填写标题、描述、价格和上传图片，无需填写冗余信息。
+5.校园场景适配原则：针对校园环境设计功能。
+¢例如：位置选择直接提供宿舍楼、教学楼等校园内地点，而非通用地图。
+3.2 设计策略
+1.模块化设计：每个微服务独立开发、测试和部署，降低系统耦合度。
+2.API优先设计：通过清晰的API定义，确保前后端解耦。
+3.数据一致性：通过事务管理确保关键业务数据一致性（如交易状态更新）。
+4.缓存优化：对高频访问数据（如用户信息、热门物品）使用Redis缓存，提升系统性能。
+4. 数据结构设计
+4.1 实体-关系模型
+1 erDiagram
+2     USER {
+3         int id PK
+4         varchar(255) phone
+5         varchar(255) wx_openid
+6         varchar(50) nickname
+7         varchar(255) avatar
+8         int credit_level
+9         int points
+10         datetime created_at
+11         datetime updated_at
+12     }
+13     ITEM {
+14         int id PK
+15         int user_id FK
+16         varchar(100) title
+17         text description
+18         decimal(10,2) price
+19         varchar(50) category
+20         varchar(100) location
+21         varchar(20) status
+22         datetime create_time
+23         datetime update_time
+24     }
+25     TRANSACTION {
+26         int id PK
+27         int item_id FK
+28         int buyer_id FK
+29         int seller_id FK
+30         varchar(100) trade_point
+31         datetime trade_time
+32         varchar(20) status
+33         datetime create_time
+34     }
+35     REVIEW {
+36         int id PK
+37         int user_id FK
+38         int target_user_id FK
+39         int score
+40         text comment
+41         datetime create_time
+42     }
+43     POINTS_RECORD {
+44         int id PK
+45         int user_id FK
+46         int points
+47         varchar(20) type
+48         varchar(255) description
+49         datetime create_time
+50     }
+51     USER ||--o{ TRANSACTION : "has"
+52     USER ||--o{ REVIEW : "gives"
+53     USER ||--o{ POINTS_RECORD : "has"
+54     ITEM ||--o{ TRANSACTION : "participates in"
+55     TRANSACTION ||--o{ REVIEW : "has"
+4.2 核心数据对象结构
+4.2.1 用户对象（User）
+1 {
+2   "id": 1001,
+3   "phone": "13800138000",
+4   "wx_openid": "o1b3f5j6k7l8m9n0p1q2r3s4t5u6v7w8x",
+5   "nickname": "小明",
+6   "avatar": "https://example.com/avatar.jpg",
+7   "credit_level": 4,
+8   "points": 125,
+9   "created_at": "2023-10-01T10:30:00Z",
+10   "updated_at": "2023-10-05T14:20:00Z"
+11 }
+4.2.2 物品对象（Item）
+1 {
+2   "id": 2001,
+3   "user_id": 1001,
+4   "title": "高等数学教材",
+5   "description": "2022年版，9成新，带笔记",
+6   "price": 25.50,
+7   "category": "书籍",
+8   "location": "图书馆B区3楼",
+9   "status": "在售",
+10   "create_time": "2023-10-02T15:45:00Z",
+11   "update_time": "2023-10-02T15:45:00Z"
+12 }
+4.2.3 交易对象（Transaction）
+1 {
+2   "id": 3001,
+3   "item_id": 2001,
+4   "buyer_id": 1002,
+5   "seller_id": 1001,
+6   "trade_point": "图书馆一楼大厅",
+7   "trade_time": "2023-10-05T14:30:00Z",
+8   "status": "已完成",
+9   "create_time": "2023-10-05T14:00:00Z"
+10 }
+5. 模块详细设计
+5.1 用户管理模块
+5.1.1 内部逻辑
+1.登录流程：
+¢用户通过微信授权获取openID
+¢系统检查openID是否已存在
+存在：直接登录，返回用户信息
+不存在：创建新用户，返回用户信息
+2.用户信息更新：
+¢用户修改昵称、头像等信息
+¢系统验证信息合法性
+¢更新数据库和Redis缓存
+3.信用等级计算：
+¢信用等级 = (所有评价的平均分) × 100 / 5
+¢每次评价后重新计算并更新
+5.1.2 关键算法
+1 def calculate_credit_level(user_id):
+2     # 获取用户所有评价
+3     reviews = review_service.get_reviews_by_user(user_id)
+4     if not reviews:
+5         return 3  # 默认信用等级
+6     
+7     total_score = sum(review.score for review in reviews)
+8     avg_score = total_score / len(reviews)
+9     credit_level = int(avg_score * 2)  # 1-5分转换为2-10，然后取整
+10     return max(1, min(5, credit_level))
+5.2 物品管理模块
+5.2.1 内部逻辑
+1.物品发布流程：
+¢用户填写物品信息（标题、描述、价格、分类）
+¢上传物品图片（限制1-5张，每张不超过10MB）
+¢选择物品位置（校园内地点）
+¢系统验证信息完整性
+¢保存物品信息到数据库
+¢发送积分通知（+10分）
+2.物品搜索逻辑：
+¢支持多条件组合搜索（关键词、分类、位置、价格范围）
+¢搜索结果按发布时间倒序排列
+¢热门物品（近期交易量高）置顶
+5.2.2 关键算法
+1 def search_items(query, category=None, location=None, min_price=0, max_price=1000):
+2     # 构建查询条件
+3     conditions = {
+4         "title": {"$regex": query, "$options": "i"},
+5         "price": {"$gte": min_price, "$lte": max_price}
+6     }
+7     
+8     if category:
+9         conditions["category"] = category
+10     
+11     if location:
+12         conditions["location"] = location
+13     
+14     # 执行查询
+15     items = item_db.find(conditions).sort("create_time", -1).limit(50)
+16     
+17     # 计算热门度（基于最近交易量）
+18     for item in items:
+19         item["popularity"] = calculate_popularity(item["id"])
+20     
+21     return sorted(items, key=lambda x: x["popularity"], reverse=True)
+5.3 交易管理模块
+5.3.1 内部逻辑
+1.交易申请流程：
+¢用户点击"申请交易"
+¢系统检查物品状态（是否在售、是否已售）
+¢检查用户信用等级（≥3级才可申请）
+¢生成交易请求，通知发布者
+2.交易确认流程：
+¢发布者确认交易请求
+¢系统检查双方信用等级
+¢系统生成交易确认信息（包括安全交易点、时间）
+¢双方确认交易时间
+3.交易完成流程：
+¢用户到达安全交易点
+¢确认物品交接
+¢系统更新交易状态为"已完成"
+¢交易双方获得评价机会
+¢交易成功者获得积分（+5分）
+5.3.2 关键算法
+1 def create_trade(item_id, buyer_id, trade_point, trade_time):
+2     # 检查物品状态
+3     item = item_db.get(item_id)
+4     if item.status != "在售":
+5         raise Exception("物品已售出或下架")
+6     
+7     # 检查用户信用等级
+8     buyer = user_db.get(buyer_id)
+9     if buyer.credit_level < 3:
+10         raise Exception("信用等级不足，无法进行交易")
+11     
+12     # 创建交易
+13     trade = {
+14         "item_id": item_id,
+15         "buyer_id": buyer_id,
+16         "seller_id": item.user_id,
+17         "trade_point": trade_point,
+18         "trade_time": trade_time,
+19         "status": "申请中",
+20         "create_time": datetime.now()
+21     }
+22     
+23     # 保存交易
+24     trade_id = trade_db.insert(trade)
+25     
+26     # 通知发布者
+27     notification_service.send(item.user_id, f"您有新的交易申请：{item.title}")
+28     
+29     return trade_id
+5.4 信用评价模块
+5.4.1 内部逻辑
+1.评价流程：
+¢交易完成后24小时内，系统自动发送评价提醒
+¢用户填写评价分数（1-5分）和评价内容
+¢系统验证评价内容
+¢保存评价信息，更新信用等级
+2.信用等级更新：
+¢信用等级 = (所有评价的平均分) × 100 / 5
+¢信用等级范围：1-5
+¢每次评价后重新计算并更新
+5.4.2 关键算法
+1 def add_review(user_id, target_user_id, score, comment=None):
+2     # 创建评价
+3     review = {
+4         "user_id": user_id,
+5         "target_user_id": target_user_id,
+6         "score": score,
+7         "comment": comment,
+8         "create_time": datetime.now()
+9     }
+10     
+11     # 保存评价
+12     review_id = review_db.insert(review)
+13     
+14     # 更新用户信用等级
+15     credit_level = calculate_credit_level(target_user_id)
+16     
+17     user_db.update(target_user_id, {"credit_level": credit_level})
+18     
+19     # 通知用户
+20     notification_service.send(user_id, f"您已对{target_user_id}完成评价")
+21     
+22     return review_id
+5.5 环保积分模块
+5.5.1 内部逻辑
+1.积分获取规则：
+¢发布物品：+10分
+¢完成交易：+5分
+¢评价他人：+1分
+¢兑换礼品：-对应积分
+2.积分兑换流程：
+¢用户选择兑换礼品
+¢系统检查积分余额
+¢确认兑换，扣除相应积分
+¢生成兑换码
+¢通知用户到指定地点领取
+5.5.2 关键算法
+1 def redeem_points(user_id, points, item_name):
+2     # 检查积分余额
+3     user = user_db.get(user_id)
+4     if user.points < points:
+5         raise Exception("积分不足")
+6     
+7     # 扣除积分
+8     user.points -= points
+9     user_db.update(user_id, {"points": user.points})
+10     
+11     # 记录积分变化
+12     points_record = {
+13         "user_id": user_id,
+14         "points": -points,
+15         "type": "兑换礼品",
+16         "description": f"兑换礼品：{item_name}",
+17         "create_time": datetime.now()
+18     }
+19     points_db.insert(points_record)
+20     
+21     # 生成兑换码
+22     redeem_code = generate_redeem_code()
+23     
+24     # 通知用户
+25     notification_service.send(user_id, f"您已成功兑换{item_name}，兑换码：{redeem_code}")
+26     
+27     return redeem_code
+6. 设计验证
+6.1 设计与需求匹配度
+需求项	设计实现	匹配度
+用户注册与登录	微信授权登录，简洁流程	100%
+物品发布与浏览	详细信息填写，多条件搜索	100%
+安全交易功能	安全交易点、时间预约	100%
+信用评价系统	评价流程、信用等级计算	100%
+环保积分系统	积分获取、兑换规则	100%
+6.2 设计优势
+1.高内聚低耦合：微服务架构使系统模块间依赖最小化。
+2.易扩展性：新增功能只需扩展微服务，不影响其他模块。
+3.高可用性：API网关提供负载均衡和故障转移。
+4.安全性：敏感信息加密存储，交易安全机制完善。
+5.用户体验：界面简洁，操作步骤少，符合校园用户习惯。
+7. 附录
+7.1 设计文档版本控制
+版本	日期	作者	变更描述
+1.0	2023-10-15	项目组	初始版本
+7.2 设计评审记录
+评审日期	评审人	评审意见	采纳状态
+2023-10-15	张教授	架构合理，微服务设计良好	采纳
+2023-10-15	李老师	信用等级计算方式需调整	部分采纳
+2023-10-15	王同学	交易流程过于简单，可能影响安全	部分采纳
+
+
+文档版本：1.0
+编写日期：2023年10月15日
+编写人：校内回收站项目组软件架构师
+审核人：学校创新创业中心技术负责人
